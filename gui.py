@@ -6,6 +6,7 @@ algorithm live in the Prolog file. Python asks Prolog for the list of places,
 sends the user's choices, and shows the answer.
 """
 
+import os
 import subprocess
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -13,13 +14,18 @@ from tkinter import ttk, messagebox
 # Where SWI-Prolog is installed. If "swipl" is not found on Windows, put the
 # full path here, for example r"C:\Program Files\swipl\bin\swipl.exe"
 PROLOG_EXE = "swipl"
-PROLOG_FILE = "pathfinder.pl"
+
+# pathfinder.pl, rules.pl and roads.pl must be in the same folder as this file
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+PROLOG_FILE = os.path.join(FOLDER, "pathfinder.pl")
 
 
 def run_prolog(goal):
     """Runs one Prolog goal and returns the lines it printed."""
-    command = [PROLOG_EXE, "-q", "-f", PROLOG_FILE, "-g", goal, "-t", "halt"]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+    command = [PROLOG_EXE, "-q", "-s", PROLOG_FILE, "-g", goal, "-t", "halt"]
+    result = subprocess.run(command, capture_output=True, text=True,
+                            encoding="utf-8", errors="replace",
+                            cwd=FOLDER, timeout=30)
     return result.stdout.strip().splitlines()
 
 
@@ -48,18 +54,13 @@ def find_route(start, end, metric, avoid):
 
     path, km, mins = [], 0, 0
     for line in lines:
-        if line.startswith("PATH "):
-            path = line[5:].split(",")
-        elif line.startswith("KM "):
-            km = line[3:]
-        elif line.startswith("MINS "):
-            mins = line[5:]
+        if line.startswith("PATH\t"):
+            path = line.split("\t")[1:]
+        elif line.startswith("KM\t"):
+            km = line.split("\t")[1]
+        elif line.startswith("MINS\t"):
+            mins = line.split("\t")[1]
     return path, km, mins
-
-
-def nice(name):
-    """Turns a Prolog name like 'cave_valley' into 'Cave Valley'."""
-    return name.replace("_", " ").title()
 
 
 class PathFinderApp:
@@ -88,11 +89,11 @@ class PathFinderApp:
         frame.grid(row=0, column=0, padx=12, pady=12, sticky="n")
 
         ttk.Label(frame, text="From").grid(row=0, column=0, sticky="w")
-        self.start_box = ttk.Combobox(frame, values=self.places, state="readonly", width=22)
+        self.start_box = ttk.Combobox(frame, values=self.places, state="readonly", width=26)
         self.start_box.grid(row=1, column=0, pady=(0, 8))
 
         ttk.Label(frame, text="To").grid(row=2, column=0, sticky="w")
-        self.end_box = ttk.Combobox(frame, values=self.places, state="readonly", width=22)
+        self.end_box = ttk.Combobox(frame, values=self.places, state="readonly", width=26)
         self.end_box.grid(row=3, column=0, pady=(0, 8))
 
         ttk.Label(frame, text="Best route means").grid(row=4, column=0, sticky="w")
@@ -104,10 +105,12 @@ class PathFinderApp:
 
         ttk.Label(frame, text="Avoid").grid(row=7, column=0, sticky="w", pady=(8, 0))
         self.avoid_vars = {}
+        # Closed, severely damaged and rainy-season roads are already left
+        # out by rules.pl, so they are not offered here.
         choices = [("unpaved", "Unpaved roads"),
-                   ("closed", "Closed roads"),
-                   ("broken_cistern", "Roads with broken cisterns"),
-                   ("deep_pothole", "Roads with deep potholes")]
+                   ("broken_cisterns", "Roads with broken cisterns"),
+                   ("deep_potholes", "Roads with deep potholes"),
+                   ("falling_rocks", "Roads with falling rocks")]
         for row, (key, label) in enumerate(choices, start=8):
             var = tk.BooleanVar(value=False)
             self.avoid_vars[key] = var
@@ -127,7 +130,7 @@ class PathFinderApp:
         self.message.grid(row=0, column=0, sticky="w")
 
         ttk.Label(frame, text="Places on the path").grid(row=1, column=0, sticky="w", pady=(12, 0))
-        self.path_list = tk.Listbox(frame, height=9, width=34)
+        self.path_list = tk.Listbox(frame, height=9, width=36)
         self.path_list.grid(row=2, column=0, sticky="w")
 
         self.distance_label = ttk.Label(frame, text="Total distance: -")
@@ -158,13 +161,13 @@ class PathFinderApp:
         if result is None:
             self.message.config(
                 text="No path is available from %s to %s with these choices."
-                     % (nice(start), nice(end)))
+                     % (start, end))
             return
 
         path, km, mins = result
-        self.message.config(text="Route found from %s to %s." % (nice(start), nice(end)))
+        self.message.config(text="Route found from %s to %s." % (start, end))
         for step, place in enumerate(path, start=1):
-            self.path_list.insert(tk.END, "%d. %s" % (step, nice(place)))
+            self.path_list.insert(tk.END, "%d. %s" % (step, place))
         self.distance_label.config(text="Total distance: %s km" % km)
         self.time_label.config(text="Total travel time: %s minutes" % mins)
 

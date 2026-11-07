@@ -1,128 +1,106 @@
-/* ==========================================================
-   Path-Finder for Rural Roads (Prolog side)
-   Part 3: path-finding rules (Dijkstra)
-   ========================================================== */
+% pathfinder.pl - Path-finding rules (P2)
+%
+% Finds the best route between two places. It does NOT keep its own road
+% data. All roads come from rules.pl (P1), which loads roads.pl.
+%
+% Uses connected(From, To, Km, Mins) from rules.pl. That predicate already:
+%   - skips closed roads (admin, severely damaged, rainy-season roads)
+%   - gives both directions for two_way roads and one for one_way roads
+%   - includes the +5 minute delay in Mins
+% So no +5 or closed-road logic is repeated here.
+%
+% Run from this folder:  swipl pathfinder.pl
+%   ?- find_path('Papine', 'Constant Spring', time, [], P, Km, Mins).
 
-:- dynamic road/7.
-:- dynamic oneway/2.
+:- consult(rules).
 
-/* ----------------------------------------------------------
-   FACTS (sample data - the group's data file replaces these)
-   road(Source, Destination, Km, Mins, Type, Condition, Status)
-   Type      : paved | unpaved
-   Condition : none | broken_cistern | deep_pothole
-   Status    : open | closed
-   oneway(From, To): the road can only be driven From -> To.
-   ---------------------------------------------------------- */
-road(a, b, 5, 10, paved,   none,           open).
-road(b, c, 3, 15, unpaved, broken_cistern, open).
-road(c, d, 7, 12, paved,   deep_pothole,   closed).
-road(a, e, 4, 12, unpaved, none,           open).
-road(e, d, 6, 14, paved,   none,           open).
-road(b, f, 2,  6, paved,   none,           open).
-road(f, d, 9, 11, paved,   none,           open).
-road(e, g, 3,  9, unpaved, deep_pothole,   open).
-road(g, d, 2,  5, paved,   none,           open).
+% ---------------------------------------------------------------------
+% Avoid options (unpaved, broken_cisterns, deep_potholes, falling_rocks)
+% ---------------------------------------------------------------------
+% connected/4 does not say what a road is like, so the type and conditions
+% are looked up from the road fact that the edge came from. Conditions are
+% read with all_conditions/3 from rules.pl so an inferred deep_potholes
+% (more than 3 inches) counts too.
 
-oneway(f, d).
+% road_traits(+From, +To, -Type, -Conditions)
+road_traits(F, T, Type, All) :-
+    road(F, T, _, _, Type, Stored, Inches, _, _, _),
+    all_conditions(Stored, Inches, All).
+road_traits(F, T, Type, All) :-
+    road(T, F, _, _, Type, Stored, Inches, _, two_way, _),
+    all_conditions(Stored, Inches, All).
 
-/* ----------------------------------------------------------
-   RULES
-   ---------------------------------------------------------- */
+% has_trait(+Avoid, +Type, +Conditions): the road has something to avoid.
+has_trait(unpaved, unpaved, _) :- !.
+has_trait(Avoid, _, Conditions) :-
+    Avoid \== unpaved,
+    memberchk(Avoid, Conditions).
 
-/* edge/7: a road that can be driven from X to Y.
-   A road works both ways unless it is marked oneway. */
-edge(X, Y, Km, Mins, Type, Cond, Status) :-
-    road(X, Y, Km, Mins, Type, Cond, Status).
-edge(X, Y, Km, Mins, Type, Cond, Status) :-
-    road(Y, X, Km, Mins, Type, Cond, Status),
-    \+ oneway(Y, X).
+% usable(+From, +To, -Km, -Mins, +AvoidList): a drivable edge that has none
+% of the things the user wants to avoid.
+usable(F, T, Km, Mins, AvoidList) :-
+    connected(F, T, Km, Mins),
+    \+ ( road_traits(F, T, Type, Conditions),
+         member(Avoid, AvoidList),
+         has_trait(Avoid, Type, Conditions) ).
 
-/* A road with broken cisterns or deep potholes takes 5 extra minutes. */
-travel_time(Mins, none, Mins).
-travel_time(Mins, broken_cistern, Total) :- Total is Mins + 5.
-travel_time(Mins, deep_pothole,   Total) :- Total is Mins + 5.
+% ---------------------------------------------------------------------
+% Dijkstra's algorithm
+% ---------------------------------------------------------------------
+% The queue holds Cost-n(Place, ReversedPath, KmSoFar, MinsSoFar).
+% It is kept sorted by Cost with keysort, so the cheapest route is always
+% first. Metric is distance (cost = km) or time (cost = minutes).
 
-/* avoided/4: true when the road breaks one of the chosen "avoid" rules. */
-avoided(Avoid, unpaved, _, _)           :- memberchk(unpaved, Avoid).
-avoided(Avoid, _, _, closed)            :- memberchk(closed, Avoid).
-avoided(Avoid, _, broken_cistern, _)    :- memberchk(broken_cistern, Avoid).
-avoided(Avoid, _, deep_pothole, _)      :- memberchk(deep_pothole, Avoid).
+cost_of(distance, Km, _, Km).
+cost_of(time, _, Mins, Mins).
 
-/* step/5: one allowed move from a place to the next, with its real cost. */
-step(From, To, Km, Mins, Avoid) :-
-    edge(From, To, Km, BaseMins, Type, Cond, Status),
-    \+ avoided(Avoid, Type, Cond, Status),
-    travel_time(BaseMins, Cond, Mins).
+% find_path(+Start, +End, +Metric, +AvoidList, -Path, -Km, -Mins)
+find_path(Start, End, Metric, AvoidList, Path, Km, Mins) :-
+    search([0-n(Start, [Start], 0, 0)], End, Metric, AvoidList, [],
+           Path, Km, Mins), !.
 
-/* cost/4: which total Dijkstra minimises. */
-cost(distance, Km, _, Km).
-cost(time, _, Mins, Mins).
-
-/* ----------------------------------------------------------
-   DIJKSTRA
-   find_path(+Start, +End, +Metric, +Avoid, -Path, -TotalKm, -TotalMins)
-   Metric : distance | time
-   Avoid  : list such as [unpaved, closed, broken_cistern, deep_pothole]
-   The queue holds Cost-st(Place, ReversedPath, Km, Mins), cheapest first.
-   ---------------------------------------------------------- */
-find_path(Start, End, Metric, Avoid, Path, TotalKm, TotalMins) :-
-    search([0-st(Start, [Start], 0, 0)], End, Metric, Avoid, [],
-           Path, TotalKm, TotalMins).
-
-/* The cheapest entry in the queue is the goal: finished. */
-search([_-st(End, RevPath, Km, Mins)|_], End, _, _, _, Path, Km, Mins) :-
+% 1. The cheapest place in the queue is the end: done.
+search([_-n(End, RevPath, K, M)|_], End, _, _, _, Path, K, M) :-
     !,
     reverse(RevPath, Path).
-
-/* Already settled this place: skip it. */
-search([_-st(Node, _, _, _)|Rest], End, Metric, Avoid, Visited,
-       Path, TotalKm, TotalMins) :-
-    memberchk(Node, Visited),
+% 2. Already settled this place by a cheaper route: skip it.
+search([_-n(Place, _, _, _)|Rest], End, Metric, AvoidList, Settled,
+       Path, K, M) :-
+    memberchk(Place, Settled),
     !,
-    search(Rest, End, Metric, Avoid, Visited, Path, TotalKm, TotalMins).
-
-/* Otherwise expand it, add the new routes, sort cheapest first. */
-search([_-st(Node, RevPath, Km, Mins)|Rest], End, Metric, Avoid, Visited,
-       Path, TotalKm, TotalMins) :-
-    findall(Cost-st(Next, [Next|RevPath], Km2, Mins2),
-            ( step(Node, Next, EKm, EMins, Avoid),
-              \+ memberchk(Next, Visited),
-              Km2 is Km + EKm,
-              Mins2 is Mins + EMins,
-              cost(Metric, Km2, Mins2, Cost) ),
-            NewRoutes),
-    append(Rest, NewRoutes, Queue0),
+    search(Rest, End, Metric, AvoidList, Settled, Path, K, M).
+% 3. Settle it, add every usable neighbour, sort, carry on.
+search([_-n(Place, RevPath, K0, M0)|Rest], End, Metric, AvoidList, Settled,
+       Path, K, M) :-
+    findall(Cost-n(Next, [Next|RevPath], K1, M1),
+            ( usable(Place, Next, Dk, Dm, AvoidList),
+              \+ memberchk(Next, Settled),
+              K1 is K0 + Dk,
+              M1 is M0 + Dm,
+              cost_of(Metric, K1, M1, Cost) ),
+            Neighbours),
+    append(Rest, Neighbours, Queue0),
     keysort(Queue0, Queue),
-    search(Queue, End, Metric, Avoid, [Node|Visited], Path, TotalKm, TotalMins).
+    search(Queue, End, Metric, AvoidList, [Place|Settled], Path, K, M).
 
-/* ----------------------------------------------------------
-   OUTPUT
-   ---------------------------------------------------------- */
-report(Start, End, Metric, Avoid) :-
-    (   find_path(Start, End, Metric, Avoid, Path, Km, Mins)
-    ->  format("Path: ~w~n", [Path]),
-        format("Total distance: ~w km~n", [Km]),
-        format("Total time: ~w minutes~n", [Mins])
-    ;   format("No path is available from ~w to ~w.~n", [Start, End])
-    ).
+% ---------------------------------------------------------------------
+% Output for the Python GUI (one tab-separated line per item)
+% ---------------------------------------------------------------------
 
-/* ----------------------------------------------------------
-   HELPERS FOR THE PYTHON GUI
-   Python calls these and reads the lines they print.
-   ---------------------------------------------------------- */
-
-/* gui_places: prints every place in the network, one per line. */
+% gui_places: every place that appears in the road facts, sorted.
 gui_places :-
-    setof(P, Other^A^B^C^D^E^( edge(P, Other, A, B, C, D, E) ), Places),
+    setof(P, place(P), Places),
     forall(member(P, Places), format("~w~n", [P])).
 
-/* gui_route: prints PATH, KM and MINS lines, or NOPATH if no route exists. */
-gui_route(Start, End, Metric, Avoid) :-
-    (   find_path(Start, End, Metric, Avoid, Path, Km, Mins)
-    ->  atomic_list_concat(Path, ',', PathText),
-        format("PATH ~w~n", [PathText]),
-        format("KM ~w~n", [Km]),
-        format("MINS ~w~n", [Mins])
+place(P) :- road(P, _, _, _, _, _, _, _, _, _).
+place(P) :- road(_, P, _, _, _, _, _, _, _, _).
+
+% gui_route(+Start, +End, +Metric, +AvoidList)
+gui_route(Start, End, Metric, AvoidList) :-
+    (   find_path(Start, End, Metric, AvoidList, Path, Km, Mins)
+    ->  atomic_list_concat(Path, '\t', Line),
+        format("PATH\t~w~n", [Line]),
+        format("KM\t~w~n", [Km]),
+        format("MINS\t~w~n", [Mins])
     ;   format("NOPATH~n")
     ).

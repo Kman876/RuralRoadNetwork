@@ -1,16 +1,3 @@
-"""
-prolog_link.py - the Python <-> Prolog link (shared by the GUI and the menus)
-
-Python is only the interface. Each call starts SWI-Prolog, loads
-pathfinder.pl (which loads rules.pl and roads.pl), runs ONE goal and reads
-back what Prolog printed. Because roads.pl is reloaded every time, changes
-made by the admin program (roads.py) show up on the very next search.
-
-Goals used (all defined in pathfinder.pl):
-    gui_places                              one place name per line
-    gui_route(Start, End, Metric, Avoid)    PATH / KM / MINS lines, or NOPATH
-"""
-
 import os
 import subprocess
 

@@ -18,9 +18,6 @@ AVOIDS = [("Unpaved roads", "unpaved"),
           ("Roads with falling rocks", "falling_rocks")]
 
 
-# ---------------------------------------------------------------------------
-# Input helpers: each one repeats the question until the answer is valid
-# ---------------------------------------------------------------------------
 def ask(prompt):
     """input() that quits cleanly if the input ends (Ctrl-D / Ctrl-Z)."""
     try:
@@ -74,9 +71,6 @@ def ask_avoids():
         print("  Use numbers from 1 to %d, like 1,3." % len(AVOIDS))
 
 
-# ---------------------------------------------------------------------------
-# Output
-# ---------------------------------------------------------------------------
 def number(text):
     """Prolog sends numbers as text; show whole numbers without '.0'."""
     try:
@@ -105,9 +99,6 @@ def show_result(result, start, end, metric_label, avoid_labels):
     print("=" * 54)
 
 
-# ---------------------------------------------------------------------------
-# The two things a user can do
-# ---------------------------------------------------------------------------
 def route_flow():
     places = get_places()                       # asked fresh: admin may have edited
     print("\nPlaces in the network:")

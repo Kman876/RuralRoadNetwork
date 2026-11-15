@@ -1,12 +1,3 @@
-"""
-Path-Finder for Rural Roads - Python interface (GUI)
-
-This program is only the interface. The road network and the path-finding
-algorithm live in the Prolog file. Python asks Prolog for the list of places,
-sends the user's choices, and shows the answer. The link to Prolog is in
-prolog_link.py (keep the two files in the same folder).
-"""
-
 import tkinter as tk
 from tkinter import ttk, messagebox
 

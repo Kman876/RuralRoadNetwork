@@ -1,10 +1,3 @@
-"""
-cli.py - text-menu version of the Path-Finder (works without Tkinter)
-
-Python only asks questions and shows answers; Prolog stores the roads and
-finds the route (see prolog_link.py). Run:  python cli.py
-"""
-
 import os
 import subprocess
 import sys

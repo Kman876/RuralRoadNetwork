@@ -1,9 +1,13 @@
-# Rural Road Network: Req 1 + 2
+# Rural Road Network
 
 Prolog reads the data and does all the reasoning. Python handles admin input, validation and saving.
 
 ```
-python3 roads.py        # needs SWI-Prolog (swipl) on PATH
+python3 cli.py            # main menu: find a route or admin (needs swipl on PATH)
+python3 pathfinder_gui.py # route finder window
+python3 gui.py            # route finder window (P2 version)
+python3 roads.py          # admin only
+swipl pathfinder.pl       # Prolog directly
 ```
 
 | File | Role |
@@ -11,6 +15,11 @@ python3 roads.py        # needs SWI-Prolog (swipl) on PATH
 | `roads.pl` | Facts: `road/10` + `current_season/1`. Rewritten after every change. |
 | `rules.pl` | Rules: bidirectional, +5, hazard inference, closures, `why/3`. |
 | `roads.py` | Admin menu, validation, save. |
+| `pathfinder.pl` | P2: Dijkstra route search over `connected/4`, avoid options. |
+| `gui.py` | P2: Tkinter route finder. |
+| `prolog_link.py` | P3: calls `pathfinder.pl` from Python. |
+| `cli.py` | P3: text menu (route search + admin). |
+| `pathfinder_gui.py` | P3: Tkinter route finder using `prolog_link.py`. |
 | `test_roads.py` | Tests on a temp copy of the data: `python3 -m unittest test_roads -v`. |
 
 ## Spec to code

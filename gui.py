@@ -39,6 +39,14 @@ def get_places():
     return run_prolog("gui_places")
 
 
+def get_algorithm(metric):
+    """Asks Prolog which algorithm it chose for this criteria."""
+    lines = run_prolog("gui_algorithm(%s)" % metric)
+    if lines:
+        return lines[0]
+    return "-"
+
+
 def find_route(start, end, metric, avoid):
     """
     Asks Prolog for the best route.
@@ -105,14 +113,14 @@ class PathFinderApp:
 
         ttk.Label(frame, text="Avoid").grid(row=7, column=0, sticky="w", pady=(8, 0))
         self.avoid_vars = {}
-        # Closed, severely damaged and rainy-season roads are already left
-        # out by rules.pl, so they are not offered here.
-        choices = [("unpaved", "Unpaved roads"),
-                   ("broken_cisterns", "Roads with broken cisterns"),
-                   ("deep_potholes", "Roads with deep potholes"),
-                   ("falling_rocks", "Roads with falling rocks")]
-        for row, (key, label) in enumerate(choices, start=8):
-            var = tk.BooleanVar(value=False)
+        # Avoid closed roads starts ticked. If the user unticks it, the route
+        # is allowed to use roads the admin has closed.
+        choices = [("unpaved", "Avoid unpaved roads", False),
+                   ("closed", "Avoid closed roads", True),
+                   ("broken_cisterns", "Avoid roads with broken cisterns", False),
+                   ("deep_potholes", "Avoid roads with deep potholes", False)]
+        for row, (key, label, start_on) in enumerate(choices, start=8):
+            var = tk.BooleanVar(value=start_on)
             self.avoid_vars[key] = var
             ttk.Checkbutton(frame, text=label, variable=var).grid(row=row, column=0, sticky="w")
 
@@ -137,11 +145,14 @@ class PathFinderApp:
         self.distance_label.grid(row=3, column=0, sticky="w", pady=(10, 0))
         self.time_label = ttk.Label(frame, text="Total travel time: -")
         self.time_label.grid(row=4, column=0, sticky="w")
+        self.algorithm_label = ttk.Label(frame, text="Algorithm chosen by Prolog: -")
+        self.algorithm_label.grid(row=5, column=0, sticky="w")
 
     def clear_results(self):
         self.path_list.delete(0, tk.END)
         self.distance_label.config(text="Total distance: -")
         self.time_label.config(text="Total travel time: -")
+        self.algorithm_label.config(text="Algorithm chosen by Prolog: -")
 
     def on_find(self):
         start = self.start_box.get()
@@ -156,6 +167,8 @@ class PathFinderApp:
             return
 
         avoid = [key for key, var in self.avoid_vars.items() if var.get()]
+        if "closed" not in avoid:
+            avoid.append("allow_closed")
         result = find_route(start, end, self.metric.get(), avoid)
 
         if result is None:
@@ -170,6 +183,8 @@ class PathFinderApp:
             self.path_list.insert(tk.END, "%d. %s" % (step, place))
         self.distance_label.config(text="Total distance: %s km" % km)
         self.time_label.config(text="Total travel time: %s minutes" % mins)
+        self.algorithm_label.config(
+            text="Algorithm chosen by Prolog: %s" % get_algorithm(self.metric.get()))
 
 
 if __name__ == "__main__":

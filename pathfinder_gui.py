@@ -22,6 +22,9 @@ class PathFinderApp:
 
         self.build_choices()
         self.build_results()
+        if not self.places:
+            self.message.config(text="There are no roads yet. Add some with "
+                                     "the administrator program (roads.py).")
         self.ready = True
 
     def build_choices(self):

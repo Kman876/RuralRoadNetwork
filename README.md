@@ -20,7 +20,9 @@ swipl pathfinder.pl       # Prolog directly
 | `prolog_link.py` | P3: calls `pathfinder.pl` from Python. |
 | `cli.py` | P3: text menu (route search + admin). |
 | `pathfinder_gui.py` | P3: Tkinter route finder using `prolog_link.py`. |
-| `test_roads.py` | Tests on a temp copy of the data: `python3 -m unittest test_roads -v`. |
+| `test_roads.py` | P1 unit tests on a temp copy: `python3 -m unittest test_roads -v`. |
+| `test_integration.py` | P1->P2->P3 system integration tests: `xvfb-run -a python3 -m unittest test_integration -v`. |
+| `INTEGRATION-TESTING.md` | Test cases, defects found and fixes. |
 
 ## Spec to code
 

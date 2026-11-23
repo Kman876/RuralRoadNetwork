@@ -22,6 +22,9 @@
 % read with all_conditions/3 from rules.pl so an inferred deep_potholes
 % (more than 3 inches) counts too.
 
+% shortcut: assumes one road fact per place pair (roads.py refuses a second
+% one), so the traits are looked up by pair, not by edge. Upgrade to passing
+% the edge itself if duplicate or reverse facts for a pair ever become legal.
 % road_traits(+From, +To, -Type, -Conditions)
 road_traits(F, T, Type, All) :-
     road(F, T, _, _, Type, Stored, Inches, _, _, _),
@@ -88,8 +91,10 @@ search([_-n(Place, RevPath, K0, M0)|Rest], End, Metric, AvoidList, Settled,
 % ---------------------------------------------------------------------
 
 % gui_places: every place that appears in the road facts, sorted.
+% findall+sort, not setof: an empty network must print nothing and succeed.
 gui_places :-
-    setof(P, place(P), Places),
+    findall(P, place(P), Found),
+    sort(Found, Places),
     forall(member(P, Places), format("~w~n", [P])).
 
 place(P) :- road(P, _, _, _, _, _, _, _, _, _).

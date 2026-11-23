@@ -2,7 +2,7 @@ import os
 import subprocess
 import sys
 
-from prolog_link import FOLDER, PrologError, find_route, get_places
+from prolog_link import FOLDER, PrologError, find_route, get_places, number
 
 METRICS = [("Shortest distance", "distance"), ("Fastest route", "time")]
 AVOIDS = [("Unpaved roads", "unpaved"),
@@ -64,15 +64,6 @@ def ask_avoids():
         print("  Use numbers from 1 to %d, like 1,3." % len(AVOIDS))
 
 
-def number(text):
-    """Prolog sends numbers as text; show whole numbers without '.0'."""
-    try:
-        value = float(text)
-    except ValueError:
-        return text
-    return str(int(value)) if value == int(value) else "%.1f" % value
-
-
 def show_result(result, start, end, metric_label, avoid_labels):
     print("\n" + "=" * 54)
     if result is None:
@@ -94,6 +85,9 @@ def show_result(result, start, end, metric_label, avoid_labels):
 
 def route_flow():
     places = get_places()                       # asked fresh: admin may have edited
+    if not places:
+        print("\nThere are no roads yet. Use the Administrator menu to add some.")
+        return
     print("\nPlaces in the network:")
     for i, p in enumerate(places, 1):
         print("  %2d. %s" % (i, p))
@@ -118,7 +112,11 @@ def admin_flow():
     if not os.path.exists(script):
         print("\nCould not find roads.py in %s" % FOLDER)
         return
-    subprocess.run([sys.executable, script], cwd=FOLDER)
+    try:
+        subprocess.run([sys.executable, script], cwd=FOLDER)
+    except OSError as err:
+        print("\nCould not start the administrator program: %s" % err)
+        print("Run roads.py directly instead.")
 
 
 def main():

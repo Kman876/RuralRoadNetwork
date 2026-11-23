@@ -5,6 +5,7 @@ reasoning: bidirectional roads, the +5 minute rule, hazard inference, closures
 and explanations. This file collects admin input, validates it, writes the
 facts back to roads.pl, and shows what Prolog derived.
 """
+import glob
 import math
 import os
 import shutil
@@ -52,17 +53,53 @@ HEADER = """\
 
 # ---------------------------------------------------------------- Prolog I/O
 
+# Windows installers often do not add SWI-Prolog to PATH, so every program in
+# this project asks here instead of running a bare "swipl".
+WINDOWS_GUESSES = (
+    r"C:\Program Files\swipl\bin\swipl.exe",
+    r"C:\Program Files (x86)\swipl\bin\swipl.exe",
+    os.path.join(os.environ.get("LOCALAPPDATA", ""), r"swipl\bin\swipl.exe"),
+    os.path.join(os.environ.get("ProgramW6432", ""), r"swipl\bin\swipl.exe"),
+    r"C:\swipl\bin\swipl.exe",
+)
+
+NO_PROLOG = ("SWI-Prolog was not found.\n"
+             "Install it from https://www.swi-prolog.org/download\n"
+             "On Windows, tick 'Add swipl to the system PATH' during setup, or\n"
+             "set the SWIPL environment variable to the full path of swipl.exe.")
+
+
+def find_swipl():
+    """Full path to swipl, or None. Checks SWIPL, then PATH, then the usual
+    Windows install folders."""
+    chosen = os.environ.get("SWIPL")
+    if chosen and os.path.isfile(chosen):
+        return chosen
+    found = shutil.which("swipl") or shutil.which("swipl.exe")
+    if found:
+        return found
+    for guess in WINDOWS_GUESSES:
+        if guess and os.path.isfile(guess):
+            return guess
+    for pattern in (r"C:\Program Files\swipl*\bin\swipl.exe",
+                    r"C:\Program Files (x86)\swipl*\bin\swipl.exe"):
+        hits = sorted(glob.glob(pattern))
+        if hits:
+            return hits[-1]
+    return None
+
+
 def query_prolog(goal):
     """Run a goal against rules.pl and return its output lines split on tabs.
 
     A Prolog warning or error (e.g. a syntax error in roads.pl) stops the
     program, because Prolog would otherwise silently skip the bad facts.
     """
-    if shutil.which("swipl") is None:
-        sys.exit("SWI-Prolog (swipl) is not installed. Install it first, e.g.\n"
-                 "  sudo apt install swi-prolog   or   https://www.swi-prolog.org/download")
+    swipl = find_swipl()
+    if swipl is None:
+        sys.exit(NO_PROLOG)
     # Force UTF-8 output so non-ASCII names survive whatever the system locale is.
-    result = subprocess.run(["swipl", "-q", "-g", f"set_stream(user_output,encoding(utf8)),{goal}",
+    result = subprocess.run([swipl, "-q", "-g", f"set_stream(user_output,encoding(utf8)),{goal}",
                              "-t", "halt", RULES_FILE],
                             capture_output=True, text=True, encoding="utf-8", cwd=HERE)
     if result.returncode != 0 or "Warning:" in result.stderr or "ERROR" in result.stderr:
